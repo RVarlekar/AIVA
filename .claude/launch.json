@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "voice-gateway-sim",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "poc/voice-gateway", "run", "sim"],
+      "port": 8787
+    }
+  ]
+}

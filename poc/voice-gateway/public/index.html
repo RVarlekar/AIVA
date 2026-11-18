@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIVA Call Monitor</title>
+<style>
+  :root {
+    --bg: #0a1428;
+    --panel: #111e38;
+    --panel-2: #172848;
+    --line: #22365c;
+    --text: #e8eef9;
+    --muted: #8fa3c7;
+    --mint: #3ee6b0;
+    --mint-ink: #052a1f;
+    --amber: #ffc861;
+    --red: #ff6b7a;
+    --caller: #1d3159;
+    --radius: 12px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.45; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .logo { font-weight: 800; letter-spacing: .08em; color: var(--mint); font-size: 18px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .conn { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
+  .dot.on { background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+  main { display: grid; grid-template-columns: 320px 1fr; height: calc(100vh - 55px); }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; height: auto; } #list { max-height: 40vh; } }
+  #list { border-right: 1px solid var(--line); overflow-y: auto; padding: 10px; }
+  .item { padding: 12px; border-radius: var(--radius); cursor: pointer; border: 1px solid transparent; margin-bottom: 6px; }
+  .item:hover { background: var(--panel); }
+  .item.sel { background: var(--panel-2); border-color: var(--line); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .num { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .time { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--line); color: var(--muted); letter-spacing: .03em; }
+  .pill.live { background: var(--mint); color: var(--mint-ink); }
+  .pill.ask { background: var(--amber); color: #3a2600; }
+  .pill.bad { background: var(--red); color: #3a0008; }
+  .muted { color: var(--muted); }
+  #detail { overflow-y: auto; padding: 20px 24px 40px; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .head h2 { margin: 0; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .actions { margin-left: auto; display: flex; gap: 8px; }
+  button { font: inherit; font-weight: 600; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--mint); color: var(--mint-ink); border-color: var(--mint); }
+  button.danger { border-color: var(--red); color: var(--red); background: transparent; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .banner { border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; display: flex; gap: 12px; align-items: center; }
+  .banner.ask { background: rgba(255, 200, 97, .12); border: 1px solid var(--amber); }
+  .banner.warn { background: rgba(255, 107, 122, .1); border: 1px solid var(--red); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .chat { display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.caller { align-self: flex-start; background: var(--caller); border-bottom-left-radius: 4px; }
+  .msg.assistant { align-self: flex-end; background: rgba(62, 230, 176, .14); border: 1px solid rgba(62, 230, 176, .35); border-bottom-right-radius: 4px; }
+  .msg .who { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .msg.pending { opacity: .6; font-style: italic; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  ul { margin: 0; padding-left: 18px; }
+  .gate { max-width: 420px; margin: 12vh auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .gate input { width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); margin: 12px 0; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; display: none; max-width: 90vw; }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">AIVA</span>
+  <span class="sub">Call monitor · Phase 0</span>
+  <span class="conn"><span id="dot" class="dot"></span><span id="connText">Offline</span></span>
+</header>
+
+<div id="gate" class="gate" hidden>
+  <strong>Admin token</strong>
+  <div class="muted">The ADMIN_TOKEN from the gateway's .env file. It's kept only for this browser tab.</div>
+  <form id="gateForm"><input id="token" type="password" autocomplete="off" placeholder="Paste ADMIN_TOKEN"><button class="primary" type="submit">Connect</button></form>
+</div>
+
+<main id="app" hidden>
+  <aside id="list"></aside>
+  <section id="detail"><div class="empty">No call selected. Calls appear here as they come in.</div></section>
+</main>
+<div id="toast" class="toast"></div>
+
+<script>
+"use strict";
+const calls = new Map();
+let selected = null;
+let token = "";
+let streamAbort = null;
+
+const $ = (id) => document.getElementById(id);
+try { token = sessionStorage.getItem("aivaToken") || ""; } catch {}
+
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.style.display = "block";
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.style.display = "none"), 5000);
+}
+
+const auth = () => ({ Authorization: "Bearer " + token });
+
+async function api(path, options = {}) {
+  const res = await fetch(path, { ...options, headers: { ...auth(), ...(options.headers || {}) } });
+  if (res.status === 401) { showGate(); throw new Error("Unauthorized"); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+function showGate() {
+  $("gate").hidden = false;
+  $("app").hidden = true;
+  if (streamAbort) streamAbort.abort();
+}
+
+$("gateForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  token = $("token").value.trim();
+  try { sessionStorage.setItem("aivaToken", token); } catch {}
+  start();
+});
+
+const fmtNum = (n) => n || "Unknown number";
+const fmtTime = (iso) => iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+const fmtDur = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const usd = (n) => n === null || n === undefined ? "—" : "$" + n.toFixed(4);
+
+function durationOf(c) {
+  if (!c.connectedAt) return 0;
+  const end = c.endedAt ? Date.parse(c.endedAt) : Date.now();
+  return Math.max(0, (end - Date.parse(c.connectedAt)) / 1000);
+}
+
+function statusPill(c) {
+  const live = c.active;
+  if (c.status === "TRANSFER_REQUESTED" && live) return h("span", { class: "pill ask" }, "WANTS YOU");
+  if (live) return h("span", { class: "pill live" }, "LIVE");
+  if (c.status === "FAILED") return h("span", { class: "pill bad" }, "FAILED");
+  return h("span", { class: "pill" }, c.status.replace("_", " "));
+}
+
+function renderList() {
+  const list = $("list");
+  const items = [...calls.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  list.replaceChildren(
+    ...(items.length ? items.map((c) => {
+      const urgent = c.summary?.urgency === "high" || c.summary?.urgency === "emergency" || (c.tasks || []).some((t) => t.urgency === "high");
+      return h("div", { class: "item" + (c.id === selected ? " sel" : ""), onclick: () => select(c.id) },
+        h("div", { class: "row" }, h("span", { class: "num" }, fmtNum(c.from)), h("span", { class: "time" }, fmtTime(c.createdAt))),
+        h("div", { class: "row", style: "margin-top:6px" }, statusPill(c),
+          c.bounced ? h("span", { class: "pill bad" }, "BOUNCE") : null,
+          urgent ? h("span", { class: "pill ask" }, "URGENT") : null,
+          c.summary?.suspicious ? h("span", { class: "pill bad" }, "SUSPICIOUS") : null,
+          h("span", { class: "time" }, fmtDur(durationOf(c)))),
+        c.summary ? h("div", { class: "muted", style: "margin-top:6px;font-size:13px" }, c.summary.callerIntent) : null);
+    }) : [h("div", { class: "empty" }, "No calls yet.")])
+  );
+}
+
+async function select(id) {
+  selected = id;
+  renderList();
+  try {
+    const full = await api("/api/calls/" + encodeURIComponent(id));
+    calls.set(id, full);
+  } catch (e) { toast(e.message); }
+  renderDetail();
+}
+
+async function act(id, verb, label) {
+  try {
+    toast(label + "…");
+    await api(`/api/calls/${encodeURIComponent(id)}/${verb}`, { method: "POST" });
+    toast(label + ": done");
+  } catch (e) { toast(label + " failed: " + e.message); }
+}
+
+function renderDetail() {
+  const c = calls.get(selected);
+  const box = $("detail");
+  if (!c) { box.replaceChildren(h("div", { class: "empty" }, "No call selected.")); return; }
+  const live = c.active;
+
+  const head = h("div", { class: "head" },
+    h("h2", {}, fmtNum(c.from)), statusPill(c),
+    h("span", { class: "muted", id: "dur" }, fmtDur(durationOf(c))),
+    h("div", { class: "actions" },
+      h("button", { class: "primary", disabled: !live || c.bounced, onclick: () => act(c.id, "takeover", "Take over") }, "Take over"),
+      h("button", { class: "danger", disabled: !live, onclick: () => act(c.id, "hangup", "Hang up") }, "Hang up")));
+
+  const banners = [];
+  if (live && (c.transferRequests || []).length && !c.bounced) {
+    const last = c.transferRequests[c.transferRequests.length - 1];
+    banners.push(h("div", { class: "banner ask" }, h("div", {}, h("strong", {}, "The caller wants to talk to you. "), last.reason),
+      h("button", { class: "primary", style: "margin-left:auto", onclick: () => act(c.id, "takeover", "Take over") }, "Take over")));
+  }
+  if (c.bounced) banners.push(h("div", { class: "banner warn" }, "Loop guard: ", c.bounceReason, ". AIVA is taking a message and won't offer to connect."));
+
+  const chat = h("div", { class: "chat" },
+    (c.transcript || []).length
+      ? c.transcript.map((e) => h("div", { class: `msg ${e.speaker}${e.pending ? " pending" : ""}` },
+          h("span", { class: "who" }, e.speaker === "caller" ? "Caller" : "AIVA"), e.pending ? "…" : e.text))
+      : h("div", { class: "muted" }, live ? "Waiting for speech…" : "No transcript."));
+
+  const tasks = (c.tasks || []).length
+    ? h("ul", {}, c.tasks.map((t) => h("li", {}, h("strong", {}, t.urgency.toUpperCase() + ": "), t.reason,
+        t.callerName ? ` — ${t.callerName}` : "", t.callbackNumber ? ` (call back on ${t.callbackNumber})` : "", t.bestTime ? ` · ${t.bestTime}` : "")))
+    : h("div", { class: "muted" }, "No message saved.");
+
+  const s = c.summary;
+  const summary = s
+    ? h("div", {}, h("p", { style: "margin-top:0" }, s.summary),
+        h("dl", {}, h("dt", {}, "Intent"), h("dd", {}, s.callerIntent), h("dt", {}, "Name"), h("dd", {}, s.callerName || "—"),
+          h("dt", {}, "Urgency"), h("dd", {}, s.urgency), h("dt", {}, "Call back"), h("dd", {}, s.callbackRequested ? (s.callbackNumber || "yes") : "no"),
+          h("dt", {}, "Language"), h("dd", {}, s.language), h("dt", {}, "Suspicious"), h("dd", {}, s.suspicious ? "yes" : "no")),
+        s.actionItems.length ? h("ul", { style: "margin-top:10px" }, s.actionItems.map((a) => h("li", {}, a))) : null)
+    : h("div", { class: "muted" }, c.summaryError ? "Summary failed: " + c.summaryError : (c.endedAt ? "Summarising…" : "Ready when the call ends."));
+
+  const u = c.usage || {};
+  const cost = c.cost;
+  const costCard = h("dl", {},
+    h("dt", {}, "Duration"), h("dd", {}, fmtDur(durationOf(c))),
+    h("dt", {}, "AI"), h("dd", {}, cost ? usd(cost.aiUsd) : "—"),
+    h("dt", {}, "Transcription"), h("dd", {}, cost ? usd(cost.transcriptionUsd) : "—"),
+    h("dt", {}, "Telephony"), h("dd", {}, cost ? usd(cost.telephonyUsd) : "—"),
+    h("dt", {}, "Total"), h("dd", {}, cost ? usd(cost.totalUsd) : "—"),
+    h("dt", {}, "Per minute"), h("dd", {}, cost ? usd(cost.usdPerMinute) : "—"),
+    h("dt", {}, "Audio tokens"), h("dd", {}, `${u.audioInTokens || 0} in · ${u.audioOutTokens || 0} out`),
+    h("dt", {}, "Text tokens"), h("dd", {}, `${u.textInTokens || 0} in · ${u.textOutTokens || 0} out`),
+    h("dt", {}, "Cached in"), h("dd", {}, `${(u.cachedAudioInTokens || 0) + (u.cachedTextInTokens || 0)}`));
+  const missing = cost && cost.missingRates.length ? h("div", { class: "muted", style: "margin-top:8px;font-size:13px" }, "Not priced (rate not set): " + cost.missingRates.join(", ")) : null;
+
+  const route = h("dl", {},
+    h("dt", {}, "To"), h("dd", {}, c.to || "—"),
+    h("dt", {}, "Diverted"), h("dd", {}, c.hops ? `${c.hops}×` + (c.diversions.length ? " via " + c.diversions.map((d) => `${d.number || "?"}${d.reason ? " (" + d.reason + ")" : ""}`).join(", ") : "") : "no"),
+    h("dt", {}, "Started"), h("dd", {}, new Date(c.createdAt).toLocaleString()),
+    h("dt", {}, "Ended"), h("dd", {}, c.endedAt ? `${new Date(c.endedAt).toLocaleTimeString()} — ${c.endReason || ""}` : "—"),
+    h("dt", {}, "Call ID"), h("dd", {}, c.id));
+
+  const errors = (c.errors || []).length ? h("div", { class: "card" }, h("h3", {}, "Errors"), h("ul", {}, c.errors.map((e) => h("li", {}, e)))) : null;
+
+  box.replaceChildren(head, ...banners,
+    h("div", { class: "grid" },
+      h("div", {}, h("div", { class: "card" }, h("h3", {}, "Transcript"), chat)),
+      h("div", {},
+        h("div", { class: "card" }, h("h3", {}, "Message"), tasks),
+        h("div", { class: "card" }, h("h3", {}, "Summary"), summary),
+        h("div", { class: "card" }, h("h3", {}, "Cost"), costCard, missing),
+        h("div", { class: "card" }, h("h3", {}, "Route"), route),
+        errors)));
+}
+
+function setConn(on) {
+  $("dot").className = "dot" + (on ? " on" : "");
+  $("connText").textContent = on ? "Live" : "Reconnecting…";
+}
+
+async function stream() {
+  streamAbort = new AbortController();
+  try {
+    const res = await fetch("/api/events", { headers: auth(), signal: streamAbort.signal });
+    if (res.status === 401) { showGate(); return; }
+    if (!res.ok || !res.body) throw new Error("stream failed");
+    setConn(true);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        let event = "message", data = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event: ")) event = line.slice(7);
+          else if (line.startsWith("data: ")) data += line.slice(6);
+        }
+        if (event === "call" && data) {
+          const call = JSON.parse(data);
+          const isNew = !calls.has(call.id);
+          calls.set(call.id, call);
+          if (isNew && call.active && !selected) selected = call.id;
+          renderList();
+          if (call.id === selected) renderDetail();
+        }
+      }
+    }
+  } catch (e) {
+    if (e.name === "AbortError") return;
+  }
+  setConn(false);
+  setTimeout(stream, 2000);
+}
+
+async function start() {
+  try {
+    const list = await api("/api/calls");
+    $("gate").hidden = true;
+    $("app").hidden = false;
+    for (const c of list) if (!calls.has(c.id)) calls.set(c.id, c);
+    renderList();
+    stream();
+  } catch (e) {
+    if (e.message !== "Unauthorized") toast(e.message);
+  }
+}
+
+setInterval(() => {
+  const c = calls.get(selected);
+  if (c && c.active && $("dur")) $("dur").textContent = fmtDur(durationOf(c));
+}, 1000);
+
+if (token) start(); else showGate();
+</script>
+</body>
+</html>
